@@ -1,0 +1,92 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Контроль защитных касок</title>
+<style>body{font:17px system-ui;margin:0;background:#f3f5f7;color:#17212b}main{max-width:980px;margin:auto;padding:20px}h1{margin:8px 0}.stage{position:relative;background:#111;aspect-ratio:16/9}video,svg{position:absolute;inset:0;width:100%;height:100%}svg{pointer-events:none}button{padding:8px;margin-right:8px}footer{margin-top:16px;color:#465569}.green{color:#076246}.red{color:#9e2133}a{color:#244e90}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,26%);gap:14px;align-items:start}.tablepanel{background:#fff;padding:12px;border:1px solid #d7dfe6;border-radius:7px}.tablepanel h2{font-size:1rem;margin:0 0 6px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:7px 4px;border-bottom:1px solid #e5eaf0}td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:720px){.layout{grid-template-columns:1fr}}
+</style>
+<main><small>Демонстрация для собеседования · не съёмка Qarmet</small><h1>Визуальный контроль защитных касок</h1>
+<p>Публичный ролик и результаты предобученной YOLO11s. Рамки показывают предположения модели, а не подтверждённые нарушения.</p>
+<div class="layout"><div class="stage"><video src="source.mp4" controls playsinline preload="metadata"></video><svg aria-hidden="true" viewBox="0 0 1280 720"></svg></div><section class="tablepanel"><h2>Метки на текущем кадре</h2><table><thead><tr><th>Класс</th><th>Число</th></tr></thead><tbody><tr><td class="green">Каска</td><td id="helmet">—</td></tr><tr><td class="red">Без каски</td><td id="bare">—</td></tr></tbody></table><small>Объекты модели, не число работников. Каска может быть не надета.</small></section></div>
+<p><strong class="green">Зелёная: каска</strong> · <strong class="red">красная: без каски</strong> · <span id="state">Загрузка…</span></p>
+<div id="actions"></div>
+<footer>Источник ролика: <a href="https://github.com/oivie/yolo-w-helmet/blob/main/use-cases/safety-helmets.mp4">oivie/yolo-w-helmet</a>. Веса: <a href="https://huggingface.co/nduka1999/nd_ppe_yolo11s">nduka1999/nd_ppe_yolo11s</a>. Без идентификации людей и без оценки точности; для пилота нужна отдельная проверка на размеченных кадрах.</footer>
+</main>
+<script src="detections.js"></script><script>
+const v=document.querySelector('video'), svg=document.querySelector('svg'), state=document.querySelector('#state'), d=window.PPE;
+const ns='http://www.w3.org/2000/svg';
+function shape(name, properties){const e=document.createElementNS(ns,name);for(const [a,b] of Object.entries(properties))e.setAttribute(a,b);return e}
+if(d && d.frames?.length) {
+ svg.setAttribute('viewBox','0 0 '+d.width+' '+d.height);
+ const seek=(label,t)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{v.pause();v.currentTime=t};document.querySelector('#actions').append(b)};
+ if(d.both.length)seek('Оба класса',d.both.find(t=>Math.abs(t-20.833)<.01)??d.both[0]);
+ for(let k=0;k<2;k++){const f=d.frames.find(([,bs])=>bs.some(b=>b[0]===k));if(f)seek(k?'Метка «без каски»':'Метка «каска»',f[0])}
+ const helmet=document.querySelector('#helmet'),bare=document.querySelector('#bare');
+ let frames=d.frames; const interval=frames.length>1?frames[1][0]-frames[0][0]:0;
+ // Edge-to-edge associations: same class, nearby centre and comparable size.
+ function associate(prev,next){
+  const edges=[];
+  for(let i=0;i<prev.length;i++)for(let j=0;j<next.length;j++){
+   const [k,x,y,w,h]=prev[i],[q,u,v,a,b]=next[j];
+   const dist=Math.hypot(x+w/2-u-a/2,y+h/2-v-b/2),ratio=Math.max(w/a,a/w,h/b,b/h);
+   if(k===q && ratio<1.65 && dist<=Math.max(16,Math.min(w,h,a,b)*.8))edges.push([dist,i,j]);
+  }
+  edges.sort((a,b)=>a[0]-b[0]);
+  const one=new Map(),two=new Set();
+  for(const [,i,j] of edges)if(!one.has(i)&&!two.has(j)){one.set(i,j);two.add(j);}
+  return one;
+ }
+ // Repair only one missing sample between two consistent detections.
+ frames=frames.map(([t,b],i)=>{
+  if(!b.length || i===0 || i===frames.length-1)return [t,b];
+  const [p,left]=frames[i-1],[q,right]=frames[i+1];
+  if(t-p>interval*1.55||q-t>interval*1.55)return [t,b];
+  const prior=associate(left,b), following=associate(b,right);
+  const used=new Set(following.values()), out=b.slice();
+  for(const [j,k] of associate(left,right)){
+   if(prior.has(j)||used.has(k))continue;
+   const u=left[j],v=right[k], r=(t-p)/(q-p);
+   const mid=u.map((x,n)=>n===0?x:x+(v[n]-x)*r);
+   const near=b.some(z=>Math.hypot(z[1]+z[3]/2-mid[1]-mid[3]/2,z[2]+z[4]/2-mid[2]-mid[4]/2)<Math.min(z[3],z[4],mid[3],mid[4])*.8);
+   if(!near)out.push(mid);
+  }
+  return [t,out];
+ });
+ const links=frames.map(([t,boxes],i)=> i+1<frames.length && frames[i+1][0]-t<interval*1.55 ? associate(boxes,frames[i+1][1]):new Map());
+ function pick(t){
+  if(!Number.isFinite(t)||t<0||t>frames.at(-1)[0]+interval) return null;
+  let lo=0,hi=frames.length;
+  while(lo+1<hi){const m=(hi+lo)>>1;if(frames[m][0]<=t+.0001)lo=m;else hi=m}
+  const [from,one]=frames[lo], after=frames[lo+1];
+  if(!after)return t-from<=interval ?one:null;
+  const [to,two]=after,dt=to-from;
+  if(dt>interval*1.55)return Math.abs(t-from)<interval*.5?one:null;
+  const k=Math.max(0,Math.min(1,(t-from)/dt)), edge=links[lo], used=new Set(edge.values()), out=[];
+  for(let j=0;j<one.length;j++){
+   const p=one[j],next=two[edge.get(j)];
+   if(next)out.push(p.map((v,n)=>n===0?v:v+(next[n]-v)*k));
+   else if(k<.5)out.push(p);
+  }
+  if(k>=.5)for(let j=0;j<two.length;j++)if(!used.has(j))out.push(two[j]);
+  return out;
+ }
+ function setCounts(v){
+  helmet.textContent=v===null?'—':v.filter(b=>b[0]===0).length;
+  bare.textContent=v===null?'—':v.filter(b=>b[0]===1).length;
+ }
+ const draw=(t=v.currentTime)=>{
+  svg.replaceChildren();
+  if(v.error){state.textContent='Не удалось открыть source.mp4';setCounts(null);return}
+  if(v.ended){state.textContent='Видео завершено';setCounts(null);return}
+  if(v.seeking||v.readyState<2){state.textContent='Ожидание кадра';setCounts(null);return}
+  const boxes=pick(t);
+  setCounts(boxes);
+  if(boxes===null){state.textContent='Этот кадр не анализировался';return}
+  state.textContent=boxes.length?'Метки на кадре: '+boxes.length:'Нет уверенных меток';
+  for(const [k,x,y,w,h,c] of boxes){const color=k?'#ff6376':'#58e5a9';svg.append(shape('rect',{x,y,width:w,height:h,fill:'none',stroke:color,'stroke-width':3,'vector-effect':'non-scaling-stroke'}));
+   const tx=Math.max(0,Math.min(x,d.width-120)),ty=Math.max(17,y-3);svg.append(shape('rect',{x:tx,y:ty-17,width:120,height:20,fill:color}));
+   const e=shape('text',{x:tx+4,y:ty-2,fill:'#15191f','font-size':15,'font-weight':650});e.textContent=(k?'Без каски ':'Каска ')+Math.round(c*100)+'%';svg.append(e);}
+ };
+ for(const e of ['loadeddata','timeupdate','seeking','seeked','emptied','waiting','ended','error'])v.addEventListener(e,()=>draw());
+ if(v.requestVideoFrameCallback){const next=(_now,meta)=>{if(Math.abs(meta.mediaTime-v.currentTime)<.18)draw(meta.mediaTime);v.requestVideoFrameCallback(next)};v.requestVideoFrameCallback(next)}
+} else state.textContent='Файл detections.js не найден. Распакуйте папку целиком.';
+</script></html>
+
+

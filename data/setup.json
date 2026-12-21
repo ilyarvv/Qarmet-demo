@@ -1,0 +1,100 @@
+{
+  "source": "synthetic, generated; no Qarmet footage",
+  "seed": 1407,
+  "clip": "setup",
+  "fps": 12,
+  "width": 640,
+  "height": 360,
+  "roi_xyxy": [
+    40,
+    65,
+    600,
+    295
+  ],
+  "scenes": [
+    {
+      "start": 0,
+      "end": 24,
+      "label": "clean"
+    },
+    {
+      "start": 24,
+      "end": 60,
+      "label": "scratch",
+      "bbox": [
+        161,
+        144,
+        234,
+        18
+      ]
+    },
+    {
+      "start": 60,
+      "end": 84,
+      "label": "clean"
+    },
+    {
+      "start": 84,
+      "end": 120,
+      "label": "pits",
+      "bboxes": [
+        [
+          280,
+          151,
+          25,
+          15
+        ],
+        [
+          307,
+          137,
+          29,
+          19
+        ],
+        [
+          330,
+          158,
+          27,
+          17
+        ],
+        [
+          294,
+          176,
+          25,
+          15
+        ],
+        [
+          323,
+          185,
+          25,
+          15
+        ]
+      ],
+      "bbox": [
+        280,
+        137,
+        77,
+        63
+      ]
+    },
+    {
+      "start": 120,
+      "end": 156,
+      "label": "glare"
+    },
+    {
+      "start": 156,
+      "end": 168,
+      "label": "clean"
+    },
+    {
+      "start": 168,
+      "end": 192,
+      "label": "offline"
+    },
+    {
+      "start": 192,
+      "end": 216,
+      "label": "clean"
+    }
+  ]
+}

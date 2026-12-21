@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Визуальный контроль поверхности стального проката</title>
+<style>
+:root{color-scheme:light;--text:#202124;--dim:#555;--edge:#ccc;--accent:#1558a3;--warn:#995100;--lilac:#635094}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--text);font:16px/1.45 Arial,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px}
+header{margin-bottom:20px;border-bottom:1px solid var(--edge);padding-bottom:12px}
+h1{font-size:clamp(1.5rem,3vw,2rem);line-height:1.2;margin:6px 0 8px}
+h2{font-size:1.05rem;margin:0}
+.eyebrow,.tag,.small,footer{font-size:.875rem;color:var(--dim)}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:18px;align-items:start}
+.panel{border:1px solid var(--edge);min-width:0}
+.bar,.controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 11px}
+.bar{background:#f5f5f5;border-bottom:1px solid var(--edge)}
+.badge{font-size:.9rem;font-weight:700}
+[data-state=ok]{color:#17643c}[data-state=suspect],[data-state=glare]{color:var(--warn)}[data-state=offline],[data-state=error],#media-error{color:#a32924}
+.stage{position:relative;aspect-ratio:16/9;background:#171717}
+.stage video,.stage svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage svg{pointer-events:none}
+.time,.metric strong{font-variant-numeric:tabular-nums}
+#media-error,.empty{margin:0;padding:9px 11px}
+ol{list-style:none;padding:0;margin:0}
+.event-row+.event-row{border-top:1px solid var(--edge)}
+.event-row button{display:grid;grid-template-columns:4px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:inherit;padding:9px 11px;font:inherit;text-align:left;cursor:pointer}
+.event-row button:hover,.event-row button[aria-current=true]{background:#edf3f9}
+.event-row button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.stripe{height:16px;background:var(--warn)}
+[data-kind=pits] .stripe{background:var(--lilac)}
+[data-kind=offline] .stripe{background:#a32924}
+.summary{margin-top:18px;padding:12px;border-width:1px 0 0}
+.metricgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0}
+.metric strong,.metric span{display:block}
+.metric strong{font-size:1.2rem}
+.metric span{font-size:.85rem;color:var(--dim);overflow-wrap:anywhere}
+footer{border-top:1px solid var(--edge);padding-top:8px}
+a{color:var(--accent)}
+@media(max-width:740px){.grid{grid-template-columns:1fr}main{padding:14px}}
+@media(max-width:440px){.metricgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="eyebrow">Компьютерное зрение · помощник ОТК</div>
+ <h1>Визуальный контроль дефектов поверхности стального проката</h1>
+ <span class="tag">Синтетический ролик · не данные Qarmet</span>
+</header>
+<div class="grid">
+ <section class="panel" aria-labelledby="video-heading">
+  <div class="bar"><h2 id="video-heading">Контрольный ролик</h2><div role="status" class="badge" id="status" data-state="waiting">Загрузка…</div></div>
+  <div class="stage" id="stage">
+   <video id="video" controls playsinline preload="auto" aria-label="Синтетический пример стальной полосы" src="data/sample.mp4"></video>
+   <svg id="overlay" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+  </div>
+  <p id="media-error" role="alert" hidden></p>
+  <div class="controls"><span id="time" class="time">00:00.0</span><span class="small" style="margin:0">Рамка показывает участок для проверки, а не решение о браке.</span></div>
+ </section>
+ <aside class="panel" aria-labelledby="events-heading">
+  <div class="bar"><h2 id="events-heading">Журнал событий</h2></div>
+  <ol id="events"></ol>
+  <div class="empty" id="empty" hidden>На этом ролике событий не зарегистрировано.</div>
+  <div class="bar small" style="margin:0;border-bottom:0;border-top:1px solid var(--edge)">Нажмите событие, чтобы перейти к его началу.</div>
+ </aside>
+</div>
+<section class="panel summary" aria-labelledby="check-heading">
+ <h2 id="check-heading">Проверка на контрольном ролике</h2>
+ <div class="metricgrid">
+  <div class="metric"><strong id="tp">—</strong><span>Совпадения с разметкой</span></div>
+  <div class="metric"><strong id="fp">—</strong><span>Ложные тревоги</span></div>
+  <div class="metric"><strong id="fn">—</strong><span>Пропуски</span></div>
+  <div class="metric"><strong id="latency">—</strong><span>Задержка обнаружения</span></div>
+ </div>
+ <p class="small">Считаем события, а не кадры. Засветка и потеря сигнала не считаются дефектами. Пропуск — размеченный дефект, для которого не было обнаружено совпадающего события.</p>
+</section>
+<footer>Локальный прототип на Python/OpenCV. На этом экране воспроизводятся заранее рассчитанные результаты. Проверка на одном синтетическом ролике не показывает точность на производственной линии.</footer>
+<noscript><p>Включите JavaScript, чтобы увидеть рамки и журнал событий.</p></noscript>
+</main>
+<script src="result.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const video = $("video"), overlay = $("overlay"), badge = $("status"), error = $("media-error");
+  const data = window.DEMO_RESULTS;
+  const status = {
+    ok:"Подозрений не найдено", suspect:"Возможный дефект",
+    glare:"Засветка · нужна проверка", offline:"Контроль недоступен"
+  };
+  const kind = {scratch:"Возможная царапина",pits:"Возможные раковины",glare:"Засветка",offline:"Потеря сигнала"};
+  const palette = {scratch:"#ffc67d",pits:"#bfc0ff"};
+  const ns = "http://www.w3.org/2000/svg";
+  const buttons = [];
+  let active = null, last = -2;
+  function setStatus(key, label = status[key]) {
+    if (badge.dataset.state !== key || badge.textContent !== label) {
+      badge.dataset.state = key; badge.textContent = label;
+    }
+  }
+  function showError(message) {
+    error.textContent = message; error.hidden = false;
+    overlay.replaceChildren(); setStatus("error","Контроль недоступен");
+  }
+  function clock(t){
+    const tenths = Math.max(0, Math.floor((Number(t)||0)*10 + .00001));
+    const min = Math.floor(tenths/600), secs = Math.floor(tenths/10)%60;
+    return String(min).padStart(2,"0")+":"+String(secs).padStart(2,"0")+"."+tenths%10;
+  }
+  function node(name, attrs){
+    const el = document.createElementNS(ns,name);
+    for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v));
+    return el;
+  }
+  function paintBoxes(boxes){
+    const fragment = document.createDocumentFragment();
+    for (const box of boxes){
+      if (!box || ![box.x,box.y,box.w,box.h].every(Number.isFinite)) continue;
+      const x = Math.max(0,box.x), y = Math.max(0,box.y);
+      const w = Math.min(data.width,box.x+box.w)-x, h = Math.min(data.height,box.y+box.h)-y;
+      if (w <= 0 || h <= 0) continue;
+      const color = palette[box.label] || "#ffc67d";
+      fragment.append(node("rect",{x,y,width:w,height:h,rx:3,fill:"none",stroke:color,"stroke-width":2,"vector-effect":"non-scaling-stroke"}));
+      const text = box.label === "scratch" ? "Царапина?" : box.label === "pits" ? "Раковины?" : "Дефект?";
+      const tx = Math.max(0,Math.min(x,data.width-94)), ty = Math.max(0,y-19);
+      fragment.append(node("rect",{x:tx,y:ty,width:92,height:19,rx:3,fill:color}));
+      const t = node("text",{x:tx+5,y:ty+14,fill:"#131c22","font-weight":700,"font-family":"system-ui","font-size":12});
+      t.textContent = text; fragment.append(t);
+    }
+    overlay.replaceChildren(fragment);
+  }
+  const valid = data && Number.isFinite(data.fps) && data.fps > 0 && data.width > 0 && data.height > 0 && Array.isArray(data.frames) && data.frames.length;
+  const events = valid && Array.isArray(data.events) ? data.events
+    .filter(e => e && Number.isFinite(e.start) && Number.isFinite(e.end) && e.start >= 0 && e.end > e.start)
+    .sort((a,b) => a.start-b.start || a.end-b.end) : [];
+  function render(t=video.currentTime){
+    $("time").textContent = clock(t);
+    if (!valid || video.error) return;
+    const idx = Math.min(data.frames.length-1, Math.max(0, Math.floor(t*data.fps+.001)));
+    if (idx !== last) {
+      last = idx;
+      const f = data.frames[idx];
+      const state = f && Object.hasOwn(status,f.status) ? f.status : "offline";
+      setStatus(state);
+      paintBoxes(state === "suspect" && Array.isArray(f.boxes) ? f.boxes : []);
+    }
+    const hit = events.findIndex(e => t>=e.start && t<e.end);
+    if (hit !== active) {
+      if (active !== null && buttons[active]) buttons[active].removeAttribute("aria-current");
+      if (buttons[hit]) buttons[hit].setAttribute("aria-current","true");
+      active = hit;
+    }
+  }
+  video.addEventListener("error", () => showError("Не удалось открыть data/sample.mp4. Распакуйте весь архив в одну папку и откройте demo.html в Chrome или Edge."));
+  if (!valid) {
+    showError("Нет результатов анализа. Проверьте, что result.js находится рядом с demo.html.");
+    return;
+  }
+  overlay.setAttribute("viewBox","0 0 "+data.width+" "+data.height);
+  $("stage").style.aspectRatio=data.width+" / "+data.height;
+  for (const e of events){
+    const li = document.createElement("li"), button = document.createElement("button");
+    li.className = "event-row";
+    button.type = "button"; button.dataset.kind=e.label;
+    const stripe = document.createElement("span"), name = document.createElement("span"), time = document.createElement("span");
+    stripe.className="stripe"; stripe.setAttribute("aria-hidden","true");
+    name.textContent=kind[e.label]||"Событие";
+    time.className="time"; time.textContent=clock(e.start);
+    button.append(stripe,name,time); li.append(button); $("events").append(li); buttons.push(button);
+    button.addEventListener("click",() => {
+      if (video.error) return;
+      video.pause();
+      const at = e.start + Math.min(.5/data.fps,(e.end-e.start)/2);
+      video.currentTime = Number.isFinite(video.duration) ? Math.min(at,video.duration) : at;
+    });
+  }
+  $("empty").hidden=events.length>0;
+  const metrics=data.metrics||{};
+  for (const m of ["tp","fp","fn"]) if (Number.isFinite(metrics[m])) $(m).textContent=String(metrics[m]);
+  if (Number.isFinite(metrics.latency_seconds)) $("latency").textContent=metrics.latency_seconds.toLocaleString("ru-RU",{maximumFractionDigits:2})+" с";
+  for (const event of ["loadedmetadata","loadeddata","timeupdate","seeked","playing","pause","ended"]) video.addEventListener(event,() => render());
+  if ("requestVideoFrameCallback" in video) {
+    const onFrame=(_now,meta) => {render(meta.mediaTime);video.requestVideoFrameCallback(onFrame);};
+    video.requestVideoFrameCallback(onFrame);
+  }
+  if (video.error) showError("Не удалось открыть демонстрационный ролик. Проверьте наличие файла data/sample.mp4.");
+  else if (video.readyState >= 2) render();
+})();
+</script>
+</body>
+</html>
