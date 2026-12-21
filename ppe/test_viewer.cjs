@@ -7,6 +7,9 @@ function mount(ppe){
  if(ppe)ctx.window.PPE=ppe;else vm.runInContext(fs.readFileSync(path.join(__dirname,'detections.js'),'utf8'),ctx);
  vm.runInContext(fs.readFileSync(path.join(__dirname,'index.html'),'utf8').split('<script>')[1].split('</script>')[0],ctx);return m;
 }
+let actual=mount();
+const actualButton=actual['#actions'].children[0];assert.equal(actualButton.textContent,'Оба класса');actualButton.onclick();assert.equal(actual.video.currentTime,20.833);
+actual.video.handlers.seeked();assert.ok(+actual['#helmet'].textContent>0);assert.ok(+actual['#bare'].textContent>0);
 let m=mount({width:640,height:360,frames:[[0,[[0,20,20,40,40,.9]]],[.1,[[0,30,20,40,40,.8],[1,100,20,40,40,.7]]],[.2,[[1,105,20,40,40,.7]]],[.6,[[0,100,20,40,40,.7]]]],both:[.1]});
 const b=m['#actions'].children[0];assert.equal(b.textContent,'Оба класса');b.onclick();assert.equal(m.video.currentTime,.1);
 m.video.seeking=true;m.video.handlers.seeking();assert.equal(m.svg.children.length,0);assert.equal(m['#bare'].textContent,'—');

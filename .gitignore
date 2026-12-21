@@ -3,8 +3,3 @@ __pycache__/
 .demo-deps/
 live/
 
-# Third-party PPE assets are not included in the public repository.
-ppe/best.onnx
-ppe/source.mp4
-ppe/verification.jpg
-ppe/detections.js

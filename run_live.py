@@ -51,6 +51,7 @@ def main() -> int:
         )
         report = run_dir / "report.html"
         report.write_text(template.replace('src="data/sample.mp4"', 'src="../../data/sample.mp4"')
+                          .replace('href="ppe/index.html"', 'href="../../ppe/index.html"')
                           .replace("</header>", banner + "</header>"), encoding="utf-8")
         print(f"Report: {report}")
         if not args.no_browser and not webbrowser.open(report.as_uri()):
